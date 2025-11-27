@@ -52,11 +52,15 @@ class BinanceWebSocketService:
         self.secret_key = self.config["secret_key"]
         self.testnet = self.config["testnet"]
         
-        # WebSocket端点
+        # WebSocket端点 - 根据测试网/正式网选择
         if self.testnet:
+            # 币安期货测试网WebSocket地址
             self.ws_base_url = "wss://stream.binancefuture.com"
+            logger.info("🔧 使用币安期货测试网WebSocket: wss://stream.binancefuture.com")
         else:
+            # 币安期货正式网WebSocket地址
             self.ws_base_url = "wss://fstream.binance.com"
+            logger.debug("✅ 使用币安期货正式网WebSocket: wss://fstream.binance.com")
         
         # 连接管理
         self.ws_connections: Dict[str, Any] = {}
@@ -67,8 +71,16 @@ class BinanceWebSocketService:
         
         # HTTP会话管理（用于WebSocket代理连接）
         self.http_session: Optional[aiohttp.ClientSession] = None
-        self.use_proxy = hasattr(settings, 'proxy_enabled') and settings.proxy_enabled and hasattr(settings, 'proxy_url')
-        self.proxy_url = getattr(settings, 'proxy_url', None) if self.use_proxy else None
+        # 代理配置 - 测试网不使用代理，正式网使用代理
+        if self.testnet:
+            self.use_proxy = False
+            self.proxy_url = None
+            logger.debug("🔧 测试网WebSocket不使用代理")
+        else:
+            self.use_proxy = hasattr(settings, 'proxy_enabled') and settings.proxy_enabled and hasattr(settings, 'proxy_url')
+            self.proxy_url = getattr(settings, 'proxy_url', None) if self.use_proxy else None
+            if self.use_proxy:
+                logger.debug(f"🔌 正式网WebSocket使用代理: {self.proxy_url}")
         
         # 连接健康监控
         self.connection_health: Dict[str, Dict[str, Any]] = {}

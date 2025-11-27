@@ -59,13 +59,18 @@ class BinanceService:
     def __init__(self):
         self.api_key = settings.binance_api_key
         self.secret_key = settings.binance_secret_key
-        self.base_url = settings.binance_base_url
         self.testnet = settings.binance_testnet
         self.http_manager = None  # 延迟初始化
         
+        # 根据是否使用测试网设置BASE_URL
         if self.testnet:
+            # 币安期货测试网地址
             self.base_url = "https://testnet.binancefuture.com"
-            logger.warning("Using Binance testnet")
+            logger.warning("🔧 使用币安期货测试网: https://testnet.binancefuture.com")
+        else:
+            # 币安期货正式网地址
+            self.base_url = settings.binance_base_url
+            logger.info(f"✅ 使用币安期货正式网: {self.base_url}")
     
     async def __aenter__(self):
         """异步上下文管理器入口"""
@@ -101,7 +106,8 @@ class BinanceService:
         }
     
     async def _make_request(self, endpoint: str, params: dict = None, signed: bool = False) -> dict:
-        """发起API请求 - 使用统一HTTP连接池"""
+        """发起API请求 - 使用统一HTTP连接池，支持测试网和正式网"""
+        # 构建完整URL，测试网和正式网使用相同的API路径
         url = f"{self.base_url}{endpoint}"
         headers = self._get_headers()
         

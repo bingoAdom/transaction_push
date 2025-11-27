@@ -178,11 +178,15 @@ class BinanceService:
         self.secret_key = self.config["secret_key"]
         self.testnet = self.config["testnet"]
         
-        # API端点 - 使用地区处理器动态选择
+        # API端点 - 根据测试网/正式网选择BASE_URL
         if self.testnet:
+            # 币安期货测试网地址
             self.base_url = "https://testnet.binancefuture.com"
+            logger.info("🔧 使用币安期货测试网: https://testnet.binancefuture.com")
         else:
+            # 币安期货正式网地址（从配置读取）
             self.base_url = self.config["base_url"]
+            logger.debug(f"✅ 使用币安期货正式网: {self.base_url}")
         
         # 地区处理器
         self.region_handler = get_binance_region_handler()
@@ -232,17 +236,22 @@ class BinanceService:
                 logger.error("❌ 币安API密钥格式无效")
                 return False
             
-            # 获取最优配置
-            if not self.testnet:
+            # 构建测试URL - 测试网和正式网使用不同的路径
+            if self.testnet:
+                # 币安期货测试网ping端点
+                test_url = f"{self.base_url}/fapi/v1/ping"
+                logger.info(f"🔧 测试网API验证: {test_url}")
+            else:
+                # 正式网 - 尝试获取最优配置
                 try:
                     self._optimal_config = await get_optimal_binance_config()
-                    test_url = f"{self._optimal_config['base_url']}/api/v3/ping"
+                    # 正式网期货ping端点
+                    test_url = f"{self._optimal_config['base_url']}/fapi/v1/ping"
                     logger.info(f"🌍 使用最优端点进行API验证: {self._optimal_config['endpoint_info']['description']}")
                 except Exception as config_error:
                     logger.warning(f"⚠️ 获取最优配置失败，使用默认配置: {config_error}")
-                    test_url = f"{self.base_url}/api/v3/ping"
-            else:
-                test_url = f"{self.base_url}/api/v3/ping"
+                    # 正式网期货ping端点
+                    test_url = "https://fapi.binance.com/fapi/v1/ping"
             
             # 测试API连接
             await self._ensure_http_manager()
@@ -253,13 +262,18 @@ class BinanceService:
                 'headers': {'User-Agent': 'Python Trading Tool/1.0'}
             }
             
-            # 使用最优配置的代理设置
-            if self._optimal_config and self._optimal_config.get('proxy'):
-                kwargs['proxy'] = self._optimal_config['proxy']
-                logger.debug(f"🔌 API验证使用代理: {self._optimal_config['proxy']}")
-            elif settings.proxy_enabled and settings.proxy_url:
-                kwargs['proxy'] = settings.proxy_url
-                logger.debug(f"🔌 API验证使用默认代理: {settings.proxy_url}")
+            # 代理设置 - 测试网不需要代理，正式网需要
+            if not self.testnet:
+                # 正式网使用代理
+                if self._optimal_config and self._optimal_config.get('proxy'):
+                    kwargs['proxy'] = self._optimal_config['proxy']
+                    logger.debug(f"🔌 正式网API验证使用代理: {self._optimal_config['proxy']}")
+                elif settings.proxy_enabled and settings.proxy_url:
+                    kwargs['proxy'] = settings.proxy_url
+                    logger.debug(f"🔌 正式网API验证使用默认代理: {settings.proxy_url}")
+            else:
+                # 测试网不使用代理
+                logger.debug("🔧 测试网API验证不使用代理")
             
             async with self.http_manager.get_session() as session:
                 async with session.get(test_url, **kwargs) as response:
@@ -386,11 +400,18 @@ class BinanceService:
         
         # 检查是否是期货API端点
         if endpoint.startswith('/fapi/'):
-            # 期货API使用专门的base_url
-            futures_base_url = "https://fapi.binance.com"
+            # 期货API根据测试网/正式网选择base_url
+            if self.testnet:
+                # 测试网期货API
+                futures_base_url = "https://testnet.binancefuture.com"
+                logger.debug(f"🔧 使用测试网期货API: {futures_base_url}{endpoint}")
+            else:
+                # 正式网期货API
+                futures_base_url = "https://fapi.binance.com"
+                logger.debug(f"✅ 使用正式网期货API: {futures_base_url}{endpoint}")
             url = f"{futures_base_url}{endpoint}"
         else:
-            # 现货API使用常规base_url
+            # 现货API使用常规base_url（测试网和正式网已在__init__中设置）
             if self._optimal_config and not self.testnet:
                 base_url = self._optimal_config['base_url']
             else:
@@ -442,10 +463,12 @@ class BinanceService:
                     if data:
                         kwargs['json'] = data
                     
-                    # 强制使用代理（币安在某些地区有访问限制）
-                    if settings.proxy_enabled and settings.proxy_url:
+                    # 代理配置 - 测试网不需要代理，正式网需要代理（币安在某些地区有访问限制）
+                    if not self.testnet and settings.proxy_enabled and settings.proxy_url:
                         kwargs['proxy'] = settings.proxy_url
-                        logger.debug(f"🔌 使用代理访问币安API: {settings.proxy_url}")
+                        logger.debug(f"🔌 正式网使用代理访问币安API: {settings.proxy_url}")
+                    elif self.testnet:
+                        logger.debug(f"🔧 测试网直连，不使用代理")
                     
                     async with session.request(method, url, **kwargs) as response:
                         # 更新速率限制器状态
@@ -1171,8 +1194,13 @@ class BinanceService:
                 ).hexdigest()
                 params['signature'] = signature
             
-            # 构建完整URL
-            futures_base_url = "https://fapi.binance.com"
+            # 构建完整URL - 根据测试网/正式网选择base_url
+            if self.testnet:
+                futures_base_url = "https://testnet.binancefuture.com"
+                logger.debug(f"🔧 合约API使用测试网: {futures_base_url}{endpoint}")
+            else:
+                futures_base_url = "https://fapi.binance.com"
+                logger.debug(f"✅ 合约API使用正式网: {futures_base_url}{endpoint}")
             url = f"{futures_base_url}{endpoint}"
             
             # 构建请求头
