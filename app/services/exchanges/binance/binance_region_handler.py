@@ -23,13 +23,13 @@ class BinanceRegionHandler:
     """
     
     def __init__(self):
-        # 可用的API端点列表（按优先级排序）- 只使用主网，强制使用代理
+        # 可用的API端点列表（按优先级排序）- 只使用主网
         self.api_endpoints = [
             {
                 'name': 'binance_main',
                 'base_url': 'https://api.binance.com',
-                'description': '币安主网API（强制代理）',
-                'requires_proxy': True,  # 强制使用代理
+                'description': '币安主网API',
+                'requires_proxy': False,  # 根据配置决定是否使用代理
                 'priority': 1
             }
             # 移除美国币安和测试网选项，只使用主网
@@ -43,10 +43,16 @@ class BinanceRegionHandler:
         self.last_check_time: Optional[datetime] = None
         self.check_interval = timedelta(hours=1)  # 每小时重新检测一次
         
+        # 记录代理配置状态
+        self.use_proxy = settings.proxy_enabled and bool(settings.proxy_url)
+        
         logger.info("🌍 币安地区处理器初始化完成")
         
-        # 强制验证代理配置
-        self._validate_proxy_config()
+        # 根据配置决定是否验证代理
+        if self.use_proxy:
+            self._validate_proxy_config()
+        else:
+            logger.info("📡 代理未启用,将使用直连模式访问币安API")
     
     async def detect_available_endpoints(self) -> List[Dict[str, Any]]:
         """检测可用的API端点"""
@@ -92,24 +98,25 @@ class BinanceRegionHandler:
                 'headers': {'User-Agent': 'Python Trading Tool/1.0'}
             }
             
-            # 强制使用代理 - 检查代理配置
-            if not settings.proxy_enabled or not settings.proxy_url:
-                logger.error("❌ 代理未配置或未启用，无法连接币安API")
-                return False
-            
-            # 强制为所有端点使用代理
-            kwargs['proxy'] = settings.proxy_url
-            logger.debug(f"🔌 强制使用代理连接: {endpoint['name']} -> {settings.proxy_url}")
+            # 根据配置决定是否使用代理
+            if self.use_proxy:
+                kwargs['proxy'] = settings.proxy_url
+                logger.debug(f"🔌 使用代理连接: {endpoint['name']} -> {settings.proxy_url}")
+            else:
+                logger.debug(f"📡 直连模式: {endpoint['name']}")
             
             async with aiohttp.ClientSession() as session:
                 async with session.get(url, **kwargs) as response:
                     # 检查响应状态
                     if response.status == 200:
-                        logger.info(f"✅ 代理连接成功: {endpoint['name']}")
+                        connection_mode = "代理" if self.use_proxy else "直连"
+                        logger.info(f"✅ {connection_mode}连接成功: {endpoint['name']}")
                         return True
                     elif response.status == 451:
-                        # 451是地区限制，但通过代理应该能访问，可能是代理IP问题
-                        logger.warning(f"⚠️ 地区限制错误 (451): {endpoint['name']} - 代理IP可能仍被限制")
+                        # 451是地区限制
+                        logger.warning(f"⚠️ 地区限制错误 (451): {endpoint['name']}")
+                        if not self.use_proxy:
+                            logger.warning("💡 提示: 可能需要启用代理才能访问币安API")
                         # 尝试读取响应内容获取更多信息
                         try:
                             content = await response.text()
@@ -122,11 +129,13 @@ class BinanceRegionHandler:
                         logger.warning(f"⚠️ 状态码451但继续尝试: {endpoint['name']}")
                         return True
                     else:
-                        logger.warning(f"⚠️ 代理连接响应异常: {endpoint['name']} - 状态码: {response.status}")
+                        connection_mode = "代理" if self.use_proxy else "直连"
+                        logger.warning(f"⚠️ {connection_mode}连接响应异常: {endpoint['name']} - 状态码: {response.status}")
                         return False
                     
         except Exception as e:
-            logger.error(f"❌ 代理连接失败: {endpoint['name']} - {e}")
+            connection_mode = "代理" if self.use_proxy else "直连"
+            logger.error(f"❌ {connection_mode}连接失败: {endpoint['name']} - {e}")
             return False
     
     async def get_best_endpoint(self) -> Optional[Dict[str, Any]]:
@@ -160,13 +169,13 @@ class BinanceRegionHandler:
             'timeout': aiohttp.ClientTimeout(total=30)
         }
         
-        # 强制使用代理 - 检查代理配置
-        if not settings.proxy_enabled or not settings.proxy_url:
-            raise TradingToolError("代理未配置或未启用，无法连接币安API")
-        
-        # 强制为所有请求配置代理
-        config['proxy'] = settings.proxy_url
-        logger.info(f"🔌 强制使用代理: {endpoint['name']} -> {settings.proxy_url}")
+        # 根据配置决定是否使用代理
+        if self.use_proxy:
+            config['proxy'] = settings.proxy_url
+            logger.debug(f"🔌 使用代理: {endpoint['name']} -> {settings.proxy_url}")
+        else:
+            config['proxy'] = None
+            logger.debug(f"📡 直连模式: {endpoint['name']}")
         
         return config
     
@@ -177,7 +186,9 @@ class BinanceRegionHandler:
             'available_endpoints': self.available_endpoints,
             'last_check_time': self.last_check_time,
             'total_endpoints': len(self.api_endpoints),
-            'available_count': len(self.available_endpoints)
+            'available_count': len(self.available_endpoints),
+            'use_proxy': self.use_proxy,
+            'proxy_url': settings.proxy_url if self.use_proxy else None
         }
     
     async def force_refresh(self) -> None:
@@ -189,15 +200,12 @@ class BinanceRegionHandler:
         await self.detect_available_endpoints()
     
     def _validate_proxy_config(self) -> None:
-        """验证代理配置"""
-        if not settings.proxy_enabled:
-            raise TradingToolError("❌ 代理未启用，无法连接币安API。请在.env文件中设置 PROXY_ENABLED=true")
-        
+        """验证代理配置 (仅在启用代理时调用)"""
         if not settings.proxy_url:
-            raise TradingToolError("❌ 代理URL未配置，无法连接币安API。请在.env文件中设置 PROXY_URL")
+            raise TradingToolError("❌ 代理已启用但URL未配置。请在.env文件中设置 PROXY_URL")
         
         logger.info(f"✅ 代理配置验证通过: {settings.proxy_url}")
-        logger.warning("⚠️ 强制代理模式：所有币安API请求都将通过代理")
+        logger.info("🔌 代理模式：所有币安API请求都将通过代理")
 
 
 # 全局地区处理器实例

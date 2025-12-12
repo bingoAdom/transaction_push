@@ -52,15 +52,15 @@ class BinanceWebSocketService:
         self.secret_key = self.config["secret_key"]
         self.testnet = self.config["testnet"]
         
-        # WebSocket端点 - 根据测试网/正式网选择
+        # WebSocket端点 - 使用配置文件中的URL
+        ws_config = self.config.get('websocket_config', {})
+        websocket_url = ws_config.get('websocket_url', 'wss://fstream.binance.com/ws/')
+        # 提取基础URL (移除末尾的 /ws/ 部分)
+        self.ws_base_url = websocket_url.rstrip('/').rsplit('/ws', 1)[0]
         if self.testnet:
-            # 币安期货测试网WebSocket地址
-            self.ws_base_url = "wss://stream.binancefuture.com"
-            logger.info("🔧 使用币安期货测试网WebSocket: wss://stream.binancefuture.com")
+            logger.info(f"🔧 使用币安期货测试网WebSocket: {self.ws_base_url}")
         else:
-            # 币安期货正式网WebSocket地址
-            self.ws_base_url = "wss://fstream.binance.com"
-            logger.debug("✅ 使用币安期货正式网WebSocket: wss://fstream.binance.com")
+            logger.debug(f"✅ 使用币安期货正式网WebSocket: {self.ws_base_url}")
         
         # 连接管理
         self.ws_connections: Dict[str, Any] = {}
@@ -506,13 +506,12 @@ class BinanceWebSocketService:
         """刷新期货合约符号缓存 - 支持测试网和正式网"""
         async with self.symbol_cache_lock:
             try:
-                # 根据测试网/正式网选择API地址
+                # 使用配置的base_url
+                base_url = self.config.get('base_url', 'https://fapi.binance.com')
                 if self.testnet:
-                    base_url = "https://testnet.binancefuture.com"
-                    logger.debug("🔧 使用测试网刷新期货合约符号缓存...")
+                    logger.debug(f"🔧 使用测试网刷新期货合约符号缓存: {base_url}")
                 else:
-                    base_url = "https://fapi.binance.com"
-                    logger.debug("🔄 使用正式网刷新期货合约符号缓存...")
+                    logger.debug(f"🔄 使用正式网刷新期货合约符号缓存: {base_url}")
                 endpoint = f"{base_url}/fapi/v1/exchangeInfo"
 
                 if not self.http_session:

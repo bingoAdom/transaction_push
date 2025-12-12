@@ -473,7 +473,7 @@ class BinanceDataAdapter(ExchangeDataAdapter):
             return self.adapt_funding_rates(raw_data)
     
     @log_adapter_performance("adapt_position")
-    @cache_adapter_result("binance_position", ttl=60, data_type="position")
+    # @cache_adapter_result("binance_position", ttl=60, data_type="position")  # 禁用单个持仓缓存,避免双层缓存冲突
     def adapt_position(self, raw_data: Dict[str, Any]) -> UnifiedPosition:
         """
         适配币安持仓数据
@@ -489,6 +489,20 @@ class BinanceDataAdapter(ExchangeDataAdapter):
             "positionSide": "LONG"
         }
         """
+        # ============ 防御性类型检查 ============
+        if not isinstance(raw_data, dict):
+            logger.error(f"❌ adapt_position 接收到错误类型的数据!")
+            logger.error(f"   期望类型: Dict[str, Any]")
+            logger.error(f"   实际类型: {type(raw_data).__name__}")
+            logger.error(f"   数据内容: {str(raw_data)[:500]}")
+            import traceback
+            logger.error(f"   调用栈:\n{traceback.format_stack()}")
+            raise DataAdaptationError(
+                f"adapt_position期望Dict类型，但接收到{type(raw_data).__name__}类型"
+            )
+        
+        logger.debug(f"🔍 adapt_position 接收数据类型验证通过: {type(raw_data).__name__}")
+        
         try:
             # 验证必需字段
             self._validate_required_fields(
@@ -529,7 +543,16 @@ class BinanceDataAdapter(ExchangeDataAdapter):
                 uplRatio=self._safe_get_float(raw_data, "percentage"),
                 margin=self._safe_get_float(raw_data, "isolatedMargin"),
                 source='binance',
-                raw_data=raw_data
+                raw_data={
+                    **raw_data,  # 保留所有原始Binance字段
+                    # 添加规范化字段,确保跨交易所兼容性
+                    'mark_price': float(self._safe_get_float(raw_data, "markPrice")),    # 统一字段名
+                    'markPx': self._safe_get_float(raw_data, "markPrice"),                # OKX兼容
+                    'side': pos_side,                                                      # 持仓方向
+                    'position_value_usd': float(pos_notional),                            # 持仓价值
+                    'avg_price': float(self._safe_get_float(raw_data, "entryPrice")),   # 平均价格
+                    'unrealized_pnl_usd': float(self._safe_get_float(raw_data, "unRealizedProfit"))  # 未实现盈亏
+                }
             )
             
             return unified_position
@@ -538,7 +561,7 @@ class BinanceDataAdapter(ExchangeDataAdapter):
             self._handle_adaptation_error(e, "币安持仓", raw_data)
     
     @log_adapter_performance("adapt_positions")
-    @cache_adapter_result("binance_positions", ttl=60, data_type="position")
+    # @cache_adapter_result("binance_positions", ttl=60, data_type="position")  # 临时禁用缓存,清除旧的错误缓存数据
     def adapt_positions(self, raw_data: List[Dict[str, Any]]) -> List[UnifiedPosition]:
         """批量适配币安持仓数据 - 优化版本"""
         if not raw_data:
@@ -549,33 +572,20 @@ class BinanceDataAdapter(ExchangeDataAdapter):
         unified_positions = []
         valid_count = 0
         
-        # 批量处理，避免单独调用适配器
-        for item in raw_data:
+        # 批量处理，调用单独的adapt_position方法处理每个持仓
+        for idx, item in enumerate(raw_data):
+            # 数据类型验证
+            if not isinstance(item, dict):
+                logger.error(f"❌ raw_data[{idx}] 不是字典类型!")
+                logger.error(f"   期望类型: Dict[str, Any]")
+                logger.error(f"   实际类型: {type(item).__name__}")
+                logger.error(f"   数据内容: {str(item)[:200]}")
+                continue  # 跳过错误数据
             try:
-                # 直接在这里进行适配，避免调用单独的adapt_position方法
-                raw_symbol = self._safe_get(item, "asset", "")
-                free_amount = float(self._safe_get(item, "free", "0"))
-                locked_amount = float(self._safe_get(item, "locked", "0"))
-                total_amount = free_amount + locked_amount
+                # 调用已有的adapt_position方法进行适配
+                unified_position = self.adapt_position(item)
                 
-                # 只处理有余额的资产
-                if total_amount > 0.0001:  # 设置最小阈值，避免处理微小余额
-                    # 创建统一持仓对象（现货余额转换为持仓格式）
-                    unified_symbol = f"{raw_symbol}-USDT-SWAP"  # 转换为SWAP格式
-                    
-                    unified_position = UnifiedPosition(
-                        instId=unified_symbol,
-                        posSide="net",
-                        pos=str(total_amount),
-                        posNotional="0",  # 现货余额没有名义价值
-                        avgPx="0",
-                        upl="0",
-                        uplRatio="0",
-                        margin="0",
-                        source='binance',
-                        raw_data=item
-                    )
-                    
+                if unified_position:
                     unified_positions.append(unified_position)
                     valid_count += 1
                     

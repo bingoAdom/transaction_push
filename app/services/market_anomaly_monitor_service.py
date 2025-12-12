@@ -41,6 +41,13 @@ class MarketAnomalyMonitorService:
     def __init__(self):
         self.okx_service = OKXService()
         self.notification_service = None
+
+        # ✅ 添加配置读取
+        from app.core.config import get_settings
+        self.settings = get_settings()
+    
+        # ✅ 获取要监控的币种列表 (从配置读取)
+        self.monitored_symbols = self.settings.monitored_symbols
         
         # 异常检测阈值配置
         self.thresholds = {
@@ -582,7 +589,8 @@ class MarketAnomalyMonitorService:
             
             # 获取要分析的币种列表
             if symbols is None:
-                symbols = await self.get_active_symbols(100)
+                symbols = self.monitored_symbols
+                logger.info(f"📊 使用配置中的{len(symbols)}个币种进行扫描")
             
             if not symbols:
                 logger.warning("⚠️ 没有可分析的币种")
@@ -848,6 +856,7 @@ class MarketAnomalyMonitorService:
             
             # 扫描异常
             anomalies, total_checked = await self.scan_market_anomalies(
+                symbols=None,
                 min_anomaly_level=AnomalyLevel.LOW,
                 only_recommended=True
             )

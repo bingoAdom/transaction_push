@@ -749,18 +749,13 @@ class Settings(BaseSettings):
     @property
     def binance_config(self) -> dict:
         """
-        获取币安API配置 - 支持动态测试网/正式网切换
-        Get Binance API configuration - supports dynamic testnet/mainnet switching
+        获取币安API配置 - 完全使用配置文件中的URL
+        用户需要根据 BINANCE_TESTNET 设置相应的 BINANCE_BASE_URL 和 BINANCE_WEBSOCKET_URL
         """
-        # 根据testnet标志动态设置URL
-        if self.binance_testnet:
-            # 币安期货测试网配置
-            base_url = "https://testnet.binancefuture.com"
-            websocket_url = "wss://stream.binancefuture.com/ws/"
-        else:
-            # 币安期货正式网配置（使用环境变量配置）
-            base_url = self.binance_base_url
-            websocket_url = self.binance_websocket_url
+        # 直接使用配置文件中的URL,不再根据testnet自动选择
+        # 用户需要确保URL与testnet设置匹配
+        base_url = self.binance_base_url
+        websocket_url = self.binance_websocket_url
         
         return {
             "api_key": self.binance_api_key,

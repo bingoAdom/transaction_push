@@ -174,22 +174,22 @@ class SchedulerService:
             # 📊 市场机会分析任务组 - 低频深度分析
             
             # 网格机会分析 - 每60分钟执行一次 (震荡市策略)
-            self.scheduler.add_job(
-                self._grid_opportunities_job,
-                trigger=IntervalTrigger(minutes=60),
-                id="grid_opportunities",
-                name="网格交易机会分析 (震荡市策略)",
-                max_instances=1
-            )
+            # self.scheduler.add_job(
+            #     self._grid_opportunities_job,
+            #     trigger=IntervalTrigger(minutes=60),
+            #     id="grid_opportunities",
+            #     name="网格交易机会分析 (震荡市策略)",
+            #     max_instances=1
+            # )
             
             # 网格交易服务分析 - 每60分钟执行一次
-            self.scheduler.add_job(
-                self._grid_trading_service_job,
-                trigger=IntervalTrigger(minutes=60),
-                id="grid_trading_service",
-                name="网格交易服务分析",
-                max_instances=1
-            )
+            # self.scheduler.add_job(
+            #     self._grid_trading_service_job,
+            #     trigger=IntervalTrigger(minutes=60),
+            #     id="grid_trading_service",
+            #     name="网格交易服务分析",
+            #     max_instances=1
+            # )
             
             # 综合市场机会分析 - 每60分钟执行一次 (宏观分析)
             self.scheduler.add_job(

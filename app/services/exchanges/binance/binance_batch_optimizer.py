@@ -145,8 +145,11 @@ class BinanceBatchOptimizer:
         if cache_key in self.request_cache:
             cache_item = self.request_cache[cache_key]
             
+            # 使用缓存项自定义的TTL，如果没有则使用默认TTL
+            item_ttl = cache_item.get('ttl', self.cache_ttl)
+            
             # 检查是否过期
-            if time.time() - cache_item['timestamp'] < self.cache_ttl:
+            if time.time() - cache_item['timestamp'] < item_ttl:
                 return cache_item['data']
             else:
                 # 删除过期缓存
@@ -154,11 +157,18 @@ class BinanceBatchOptimizer:
         
         return None
     
-    def _cache_result(self, cache_key: str, data: Any) -> None:
-        """缓存结果"""
+    def _cache_result(self, cache_key: str, data: Any, ttl: int = None) -> None:
+        """缓存结果
+        
+        Args:
+            cache_key: 缓存键
+            data: 缓存数据
+            ttl: 缓存过期时间(秒)，默认使用 self.cache_ttl
+        """
         self.request_cache[cache_key] = {
             'data': data,
-            'timestamp': time.time()
+            'timestamp': time.time(),
+            'ttl': ttl if ttl is not None else self.cache_ttl
         }
     
     def clear_cache(self) -> None:

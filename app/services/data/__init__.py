@@ -21,6 +21,15 @@ from .data_provider_service import (
     get_data_provider_service
 )
 
+from .unified_data_service import (
+    UnifiedDataService,
+    get_unified_data_service
+)
+
+from .data_sharing_service import (
+    DataSharingService
+)
+
 __all__ = [
     "CacheService",
     "get_cache_service", 
@@ -29,5 +38,8 @@ __all__ = [
     "cache_delete",
     "cache_clear",
     "DataProviderService",
-    "get_data_provider_service"
+    "get_data_provider_service",
+    "UnifiedDataService",
+    "get_unified_data_service",
+    "DataSharingService"
 ]

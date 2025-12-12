@@ -178,14 +178,11 @@ class BinanceService:
         self.secret_key = self.config["secret_key"]
         self.testnet = self.config["testnet"]
         
-        # API端点 - 根据测试网/正式网选择BASE_URL
+        # API端点 - 直接使用配置文件中的URL
+        self.base_url = self.config.get("base_url", "https://fapi.binance.com")
         if self.testnet:
-            # 币安期货测试网地址
-            self.base_url = "https://testnet.binancefuture.com"
-            logger.info("🔧 使用币安期货测试网: https://testnet.binancefuture.com")
+            logger.info(f"🔧 使用币安期货测试网: {self.base_url}")
         else:
-            # 币安期货正式网地址（从配置读取）
-            self.base_url = self.config["base_url"]
             logger.debug(f"✅ 使用币安期货正式网: {self.base_url}")
         
         # 地区处理器
@@ -250,8 +247,8 @@ class BinanceService:
                     logger.info(f"🌍 使用最优端点进行API验证: {self._optimal_config['endpoint_info']['description']}")
                 except Exception as config_error:
                     logger.warning(f"⚠️ 获取最优配置失败，使用默认配置: {config_error}")
-                    # 正式网期货ping端点
-                    test_url = "https://fapi.binance.com/fapi/v1/ping"
+                    # 使用配置的base_url
+                    test_url = f"{self.base_url}/fapi/v1/ping"
             
             # 测试API连接
             await self._ensure_http_manager()
@@ -400,14 +397,11 @@ class BinanceService:
         
         # 检查是否是期货API端点
         if endpoint.startswith('/fapi/'):
-            # 期货API根据测试网/正式网选择base_url
+            # 期货API使用配置的base_url
+            futures_base_url = self.base_url
             if self.testnet:
-                # 测试网期货API
-                futures_base_url = "https://testnet.binancefuture.com"
                 logger.debug(f"🔧 使用测试网期货API: {futures_base_url}{endpoint}")
             else:
-                # 正式网期货API
-                futures_base_url = "https://fapi.binance.com"
                 logger.debug(f"✅ 使用正式网期货API: {futures_base_url}{endpoint}")
             url = f"{futures_base_url}{endpoint}"
         else:
@@ -1103,12 +1097,12 @@ class BinanceService:
             logger.debug("🔍 获取币安原始持仓数据（批量优化）")
             
             # 使用批量优化器检查缓存
-            batch_optimizer = get_batch_optimizer()
-            cached_result = await batch_optimizer.add_to_batch("positions", {})
-            
-            if cached_result:
-                logger.debug("📋 使用缓存的持仓数据")
-                return cached_result
+            # batch_optimizer = get_batch_optimizer()  # 临时禁用批量优化器缓存,排查数据类型错误
+            # cached_result = await batch_optimizer.add_to_batch("positions", {})
+            # 
+            # if cached_result:
+            #     logger.debug("📋 使用缓存的持仓数据")
+            #     return cached_result
             
             # 使用合约持仓风险API获取真正的合约持仓
             try:
@@ -1156,7 +1150,7 @@ class BinanceService:
             logger.info(f"✅ 获取币安合约持仓成功: {len(active_positions)} 个有效合约持仓")
             
             # 缓存结果（合约持仓缓存时间短一些）
-            batch_optimizer._cache_result("futures_positions_", active_positions, ttl=30)
+            # batch_optimizer._cache_result("futures_positions_", active_positions, ttl=30)  # 临时禁用,排查数据类型错误
             
             return active_positions
             
@@ -1184,22 +1178,21 @@ class BinanceService:
             # 添加时间戳
             params['timestamp'] = int(time.time() * 1000)
             
-            # 生成签名
-            if hasattr(self, 'api_secret') and self.api_secret:
+            # 生成签名 - 使用 secret_key (与 __init__ 中定义的变量名一致)
+            if hasattr(self, 'secret_key') and self.secret_key:
                 query_string = '&'.join([f"{k}={v}" for k, v in sorted(params.items())])
                 signature = hmac.new(
-                    self.api_secret.encode('utf-8'),
+                    self.secret_key.encode('utf-8'),
                     query_string.encode('utf-8'),
                     hashlib.sha256
                 ).hexdigest()
                 params['signature'] = signature
             
-            # 构建完整URL - 根据测试网/正式网选择base_url
+            # 构建完整URL - 使用配置的base_url
+            futures_base_url = self.base_url
             if self.testnet:
-                futures_base_url = "https://testnet.binancefuture.com"
                 logger.debug(f"🔧 合约API使用测试网: {futures_base_url}{endpoint}")
             else:
-                futures_base_url = "https://fapi.binance.com"
                 logger.debug(f"✅ 合约API使用正式网: {futures_base_url}{endpoint}")
             url = f"{futures_base_url}{endpoint}"
             
@@ -1209,19 +1202,29 @@ class BinanceService:
                 'Content-Type': 'application/json'
             }
             
-            # 获取代理配置
+            # 获取代理配置 - 优先使用配置文件中的代理设置
             proxy_config = None
-            if hasattr(self, 'region_handler') and self.region_handler:
+            if settings.proxy_enabled and settings.proxy_url:
+                # 优先使用配置文件中的代理
+                proxy_config = settings.proxy_url
+                logger.debug(f"🔌 合约API使用配置文件代理: {proxy_config}")
+            elif hasattr(self, 'region_handler') and self.region_handler:
                 try:
                     request_config = self.region_handler.get_request_config(endpoint)
                     if isinstance(request_config, dict):
                         proxy_config = request_config.get('proxy')
                     else:
-                        # 如果返回的不是字典，直接使用默认代理
-                        proxy_config = "http://127.0.0.1:7890"
+                        # 如果返回的不是字典，使用配置文件代理作为回退
+                        if settings.proxy_enabled and settings.proxy_url:
+                            proxy_config = settings.proxy_url
+                        else:
+                            logger.warning("⚠️ 未配置代理,尝试直连")
                 except Exception as e:
-                    # 如果获取配置失败，使用默认代理
-                    proxy_config = "http://127.0.0.1:7890"
+                    # 如果获取配置失败，使用配置文件代理作为回退
+                    if settings.proxy_enabled and settings.proxy_url:
+                        proxy_config = settings.proxy_url
+                    else:
+                        logger.warning(f"⚠️ 获取代理配置失败且未配置默认代理: {e}")
             
             # 发送请求
             async with aiohttp.ClientSession() as session:

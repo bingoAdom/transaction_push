@@ -770,35 +770,35 @@ async def lifespan(app: FastAPI):
             logger.info("📴 Kronos预测已禁用")
         
         # 添加负费率监控定时任务
-        funding_monitor = NegativeFundingMonitorService()
+        # funding_monitor = NegativeFundingMonitorService()
         
-        # 每60分钟检查一次负费率机会（使用增强版分析）
-        async def funding_monitor_task():
-            """负费率监控任务包装器"""
-            try:
-                logger.debug("🔄 开始执行负费率监控任务...")
-                result = await funding_monitor.run_monitoring_cycle(enable_enhanced_analysis=True)
-                if result.get('success'):
-                    logger.debug("✅ 负费率监控任务执行成功")
-                else:
-                    logger.warning(f"⚠️ 负费率监控任务执行异常: {result.get('error', '未知错误')}")
-            except Exception as e:
-                logger.error(f"❌ 负费率监控任务执行失败: {e}")
+        # # 每60分钟检查一次负费率机会（使用增强版分析）
+        # async def funding_monitor_task():
+        #     """负费率监控任务包装器"""
+        #     try:
+        #         logger.debug("🔄 开始执行负费率监控任务...")
+        #         result = await funding_monitor.run_monitoring_cycle(enable_enhanced_analysis=True)
+        #         if result.get('success'):
+        #             logger.debug("✅ 负费率监控任务执行成功")
+        #         else:
+        #             logger.warning(f"⚠️ 负费率监控任务执行异常: {result.get('error', '未知错误')}")
+        #     except Exception as e:
+        #         logger.error(f"❌ 负费率监控任务执行失败: {e}")
         
-        scheduler.add_job(
-            funding_monitor_task,
-            'interval',
-            minutes=60,
-            id='negative_funding_monitor',
-            name='负费率吃利息机会监控（增强版）',
-            max_instances=1  # 确保同时只有一个实例运行
-        )
-        logger.info("✅ Negative funding rate monitor scheduled")
+        # scheduler.add_job(
+        #     funding_monitor_task,
+        #     'interval',
+        #     minutes=60,
+        #     id='negative_funding_monitor',
+        #     name='负费率吃利息机会监控（增强版）',
+        #     max_instances=1  # 确保同时只有一个实例运行
+        # )
+        # logger.info("✅ Negative funding rate monitor scheduled")
         
 
         
-        # 将负费率监控服务存储到应用状态
-        app.state.funding_monitor = funding_monitor
+        # # 将负费率监控服务存储到应用状态
+        # app.state.funding_monitor = funding_monitor
         
         # 添加市场异常监控定时任务
         from app.services.market_anomaly_monitor_service import get_market_anomaly_service
@@ -833,102 +833,108 @@ async def lifespan(app: FastAPI):
         # 将市场异常监控服务存储到应用状态
         app.state.market_anomaly_service = market_anomaly_service
         
+        # ===== 暂停TradingView强势标的筛选器 =====
         # 添加TradingView扫描器定时任务
-        from app.services.core.tradingview_scheduler_service import get_tradingview_scheduler_service
-        
-        tradingview_scheduler_service = await get_tradingview_scheduler_service()
-        
-        # 启动时立即执行一次TradingView扫描
-        try:
-            logger.info("📊 启动时立即执行TradingView强势币种扫描...")
-            startup_scan_result = await tradingview_scheduler_service.scan_and_notify()
-            app.state.startup_tradingview_scan = startup_scan_result
-            
-            if startup_scan_result.get("status") == "success":
-                symbols_count = startup_scan_result.get("symbols_count", 0)
-                logger.info(f"✅ 启动TradingView扫描完成: 发现 {symbols_count} 个强势币种")
-            else:
-                logger.warning(f"⚠️ 启动TradingView扫描异常: {startup_scan_result.get('error', '未知')}")
-        except Exception as e:
-            logger.warning(f"⚠️ 启动TradingView扫描失败: {e}")
-            app.state.startup_tradingview_scan = {"status": "error", "error": str(e)}
-        
-        # 每60分钟执行一次TradingView扫描
-        scheduler.add_job(
-            tradingview_scheduler_service.scan_and_notify,
-            'interval',
-            minutes=60,
-            id='tradingview_scanner',
-            name='TradingView强势币种扫描',
-            max_instances=1  # 确保同时只有一个实例运行
-        )
-        logger.info("✅ TradingView扫描器定时任务已启动 (每60分钟)")
-        
-        # 将服务存储到应用状态
-        app.state.tradingview_scheduler_service = tradingview_scheduler_service
+        # from app.services.core.tradingview_scheduler_service import get_tradingview_scheduler_service
+        # 
+        # tradingview_scheduler_service = await get_tradingview_scheduler_service()
+        # 
+        # # 启动时立即执行一次TradingView扫描
+        # try:
+        #     logger.info("📊 启动时立即执行TradingView强势币种扫描...")
+        #     startup_scan_result = await tradingview_scheduler_service.scan_and_notify()
+        #     app.state.startup_tradingview_scan = startup_scan_result
+        #     
+        #     if startup_scan_result.get("status") == "success":
+        #         symbols_count = startup_scan_result.get("symbols_count", 0)
+        #         logger.info(f"✅ 启动TradingView扫描完成: 发现 {symbols_count} 个强势币种")
+        #     else:
+        #         logger.warning(f"⚠️ 启动TradingView扫描异常: {startup_scan_result.get('error', '未知')}")
+        # except Exception as e:
+        #     logger.warning(f"⚠️ 启动TradingView扫描失败: {e}")
+        #     app.state.startup_tradingview_scan = {"status": "error", "error": str(e)}
+        # 
+        # # 每60分钟执行一次TradingView扫描
+        # scheduler.add_job(
+        #     tradingview_scheduler_service.scan_and_notify,
+        #     'interval',
+        #     minutes=60,
+        #     id='tradingview_scanner',
+        #     name='TradingView强势币种扫描',
+        #     max_instances=1  # 确保同时只有一个实例运行
+        # )
+        # logger.info("✅ TradingView扫描器定时任务已启动 (每60分钟)")
+        # 
+        # # 将服务存储到应用状态
+        # app.state.tradingview_scheduler_service = tradingview_scheduler_service
+        # ===== TradingView强势标的筛选器已暂时禁用 =====
+        logger.info("📴 TradingView强势标的筛选器已暂时禁用")
         
         # 初始化网格交易调度器扩展
-        try:
-            from app.services.core.grid_scheduler_extension import get_grid_scheduler_extension
+        # try:
+        #     from app.services.core.grid_scheduler_extension import get_grid_scheduler_extension
             
-            grid_extension = await get_grid_scheduler_extension()
-            app.state.grid_scheduler_extension = grid_extension
+        #     grid_extension = await get_grid_scheduler_extension()
+        #     app.state.grid_scheduler_extension = grid_extension
             
-            logger.info("✅ 网格交易调度器扩展初始化成功")
+        #     logger.info("✅ 网格交易调度器扩展初始化成功")
             
-        except Exception as e:
-            logger.warning(f"⚠️ 网格交易调度器扩展初始化失败: {e}")
-            app.state.grid_scheduler_extension = None
+        # except Exception as e:
+        #     logger.warning(f"⚠️ 网格交易调度器扩展初始化失败: {e}")
+        #     app.state.grid_scheduler_extension = None
         
-        # 添加Kronos持仓分析定时任务 - 币安交易所跳过
+        # 添加Kronos持仓分析定时任务 - 已启用币安交易所持仓分析
         if settings.kronos_config.get('enable_kronos_prediction', False):
-            # 检查交易所类型，币安跳过持仓分析
-            if settings.exchange_provider.lower() == 'binance':
-                logger.info("📴 币安交易所跳过Kronos持仓分析功能")
-                app.state.startup_position_analysis = {
-                    "status": "skipped", 
-                    "message": "币安交易所暂不支持持仓分析",
-                    "exchange_provider": "binance"
-                }
-                app.state.kronos_position_service = None
-            else:
-                from app.services.analysis.kronos_position_analysis_service import get_kronos_position_service
+            # ===== 已启用币安交易所持仓分析 =====
+            # 原代码跳过币安持仓分析,现已启用所有交易所的持仓分析功能
+            # if settings.exchange_provider.lower() == 'binance':
+            #     logger.info("📴 币安交易所跳过Kronos持仓分析功能")
+            #     app.state.startup_position_analysis = {
+            #         "status": "skipped", 
+            #         "message": "币安交易所暂不支持持仓分析",
+            #         "exchange_provider": "binance"
+            #     }
+            #     app.state.kronos_position_service = None
+            # else:
+            # ===== 币安持仓分析已启用 =====
+            
+            from app.services.analysis.kronos_position_analysis_service import get_kronos_position_service
+            
+            # 使用全局单例实例，确保状态一致
+            kronos_position_service = await get_kronos_position_service()
+            
+            # 启动时立即执行一次Kronos持仓分析
+            try:
+                logger.info("🤖 启动时立即执行Kronos持仓分析...")
+                startup_position_result = await kronos_position_service.run_startup_analysis()
+                app.state.startup_position_analysis = startup_position_result
                 
-                # 使用全局单例实例，确保状态一致
-                kronos_position_service = await get_kronos_position_service()
-                
-                # 启动时立即执行一次Kronos持仓分析
-                try:
-                    logger.info("🤖 启动时立即执行Kronos持仓分析...")
-                    startup_position_result = await kronos_position_service.run_startup_analysis()
-                    app.state.startup_position_analysis = startup_position_result
-                    
-                    if startup_position_result.get("status") == "success":
-                        positions_count = startup_position_result.get("positions_analyzed", 0)
-                        logger.info(f"✅ 启动Kronos持仓分析完成: 分析了 {positions_count} 个持仓")
-                    elif startup_position_result.get("status") == "no_positions":
-                        logger.info("📊 当前无持仓，跳过Kronos持仓分析")
-                    else:
-                        logger.warning(f"⚠️ 启动Kronos持仓分析异常: {startup_position_result.get('reason', '未知')}")
-                except Exception as e:
-                    logger.warning(f"⚠️ 启动Kronos持仓分析失败: {e}")
-                    app.state.startup_position_analysis = {"status": "error", "error": str(e)}
-                
-                # 检查是否已经存在相同的定时任务，避免重复添加
-                existing_job = scheduler.get_job('kronos_position_analysis')
-                if existing_job:
-                    logger.warning("⚠️ Kronos持仓分析任务已存在，跳过重复添加")
+                if startup_position_result.get("status") == "success":
+                    positions_count = startup_position_result.get("positions_analyzed", 0)
+                    logger.info(f"✅ 启动Kronos持仓分析完成: 分析了 {positions_count} 个持仓")
+                elif startup_position_result.get("status") == "no_positions":
+                    logger.info("📊 当前无持仓，跳过Kronos持仓分析")
                 else:
-                    # 每60分钟执行一次Kronos持仓分析和推送
-                    scheduler.add_job(
-                        kronos_position_service.run_scheduled_analysis,
-                        'interval',
-                        minutes=60,
-                        id='kronos_position_analysis',
-                        name='Kronos持仓分析和风险评估',
-                        max_instances=1  # 确保同时只有一个实例运行
-                    )
-                    logger.info("✅ Kronos持仓分析定时任务已启动 (每60分钟)")
+                    logger.warning(f"⚠️ 启动Kronos持仓分析异常: {startup_position_result.get('reason', '未知')}")
+            except Exception as e:
+                logger.warning(f"⚠️ 启动Kronos持仓分析失败: {e}")
+                app.state.startup_position_analysis = {"status": "error", "error": str(e)}
+            
+            # 检查是否已经存在相同的定时任务，避免重复添加
+            existing_job = scheduler.get_job('kronos_position_analysis')
+            if existing_job:
+                logger.warning("⚠️ Kronos持仓分析任务已存在，跳过重复添加")
+            else:
+                # 每60分钟执行一次Kronos持仓分析和推送
+                scheduler.add_job(
+                    kronos_position_service.run_scheduled_analysis,
+                    'interval',
+                    minutes=60,
+                    id='kronos_position_analysis',
+                    name='Kronos持仓分析和风险评估',
+                    max_instances=1  # 确保同时只有一个实例运行
+                )
+                logger.info("✅ Kronos持仓分析定时任务已启动 (每60分钟)")
                 
                 # 将服务存储到应用状态
                 app.state.kronos_position_service = kronos_position_service
@@ -954,13 +960,13 @@ async def lifespan(app: FastAPI):
         startup_tasks.append(("trading_analysis", perform_startup_trading_analysis()))
         
         # 2. 负费率分析任务 (现在在核心币种推送之后)
-        startup_tasks.append(("funding_analysis", perform_startup_funding_analysis()))
+        # startup_tasks.append(("funding_analysis", perform_startup_funding_analysis()))
         
         # 3. 市场异常监控分析任务
         startup_tasks.append(("market_anomaly_analysis", perform_startup_market_anomaly_analysis()))
         
         # 4. 网格交易机会推荐任务
-        startup_tasks.append(("grid_trading_analysis", perform_startup_grid_trading_analysis()))
+        # startup_tasks.append(("grid_trading_analysis", perform_startup_grid_trading_analysis()))
         
 
         
@@ -1706,14 +1712,16 @@ def create_app() -> FastAPI:
     async def get_kronos_position_analysis():
         """获取基于Kronos预测的持仓分析报告"""
         try:
-            # 检查交易所类型，币安跳过持仓分析
-            if settings.exchange_provider.lower() == 'binance':
-                return {
-                    "status": "skipped",
-                    "message": "币安交易所暂不支持持仓分析功能",
-                    "exchange_provider": "binance",
-                    "timestamp": datetime.now().isoformat()
-                }
+            # ===== 已启用币安交易所持仓分析 =====
+            # 原代码跳过币安持仓分析,现已启用
+            # if settings.exchange_provider.lower() == 'binance':
+            #     return {
+            #         "status": "skipped",
+            #         "message": "币安交易所暂不支持持仓分析功能",
+            #         "exchange_provider": "binance",
+            #         "timestamp": datetime.now().isoformat()
+            #     }
+            # ===== 币安持仓分析已启用 =====
             
             from app.services.ml.kronos_integrated_decision_service import get_kronos_integrated_service
             
@@ -1753,14 +1761,16 @@ def create_app() -> FastAPI:
     async def get_kronos_live_position_analysis():
         """获取基于实际持仓的Kronos分析报告"""
         try:
-            # 检查交易所类型，币安跳过持仓分析
-            if settings.exchange_provider.lower() == 'binance':
-                return {
-                    "status": "skipped",
-                    "message": "币安交易所暂不支持实时持仓分析功能",
-                    "exchange_provider": "binance",
-                    "timestamp": datetime.now().isoformat()
-                }
+            # ===== 已启用币安交易所持仓分析 =====
+            # 原代码跳过币安持仓分析,现已启用
+            # if settings.exchange_provider.lower() == 'binance':
+            #     return {
+            #         "status": "skipped",
+            #         "message": "币安交易所暂不支持实时持仓分析功能",
+            #         "exchange_provider": "binance",
+            #         "timestamp": datetime.now().isoformat()
+            #     }
+            # ===== 币安持仓分析已启用 =====
             
             from app.services.analysis.kronos_position_analysis_service import get_kronos_position_service
             

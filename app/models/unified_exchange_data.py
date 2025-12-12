@@ -236,9 +236,16 @@ class UnifiedPosition:
         
         # 从原始数据中提取额外信息
         if self.raw_data:
-            # 优先使用原始数据中的mark_price
-            mark_price = self.raw_data.get('mark_price', self.raw_data.get('markPx', 0))
+            # 优先使用原始数据中的mark_price,支持多种交易所的字段名
+            mark_price = (
+                self.raw_data.get('mark_price') or      # 统一字段名
+                self.raw_data.get('markPx') or           # OKX字段名
+                self.raw_data.get('markPrice') or        # Binance字段名
+                self.raw_data.get('mark_px') or          # 可能的变体
+                0
+            )
             result['mark_price'] = float(mark_price) if mark_price else self._safe_float(self.avgPx)
+            result['markPx'] = result['mark_price']  # 同时设置OKX兼容字段
             
             # 优先使用原始数据中的position_value_usd
             if 'position_value_usd' in self.raw_data:
@@ -247,6 +254,7 @@ class UnifiedPosition:
         else:
             # 回退到平均价格作为市场价格
             result['mark_price'] = self._safe_float(self.avgPx)
+            result['markPx'] = result['mark_price']  # 同时设置OKX兼容字段
         
         return result
     
